@@ -38,8 +38,10 @@ def calibration(tp: pd.DataFrame, fig_dir: Path) -> dict:
     for col, name in MODELS.items():
         frac, mean_p = calibration_curve(tp.y, tp[col], n_bins=10, strategy="uniform")
         ax.plot(mean_p, frac, marker="o", ms=3, lw=1.3, label=name)
-        out[name] = {"ece": expected_calibration_error(tp.y.values, tp[col].values),
-                     "brier": float(brier_score_loss(tp.y, tp[col]))}
+        out[name] = {
+            "ece": expected_calibration_error(tp.y.values, tp[col].values),
+            "brier": float(brier_score_loss(tp.y, tp[col])),
+        }
     ax.set_xlabel("Predicted probability of plugging in")
     ax.set_ylabel("Observed share that plugged in")
     ax.set_title("Calibration on held-out vehicles", fontsize=10)
@@ -62,10 +64,17 @@ def segments(tp: pd.DataFrame, panel: pd.DataFrame) -> pd.DataFrame:
         for val, g in d.groupby(seg):
             if g.y.nunique() < 2:
                 continue
-            rows.append({"segment": seg, "group": val, "vehicles": g.vehicle_id.nunique(),
-                         "vehicle_nights": len(g), "plug_in_rate": g.y.mean(),
-                         "pr_auc": average_precision_score(g.y, g.p_blend),
-                         "roc_auc": roc_auc_score(g.y, g.p_blend)})
+            rows.append(
+                {
+                    "segment": seg,
+                    "group": val,
+                    "vehicles": g.vehicle_id.nunique(),
+                    "vehicle_nights": len(g),
+                    "plug_in_rate": g.y.mean(),
+                    "pr_auc": average_precision_score(g.y, g.p_blend),
+                    "roc_auc": roc_auc_score(g.y, g.p_blend),
+                }
+            )
     return pd.DataFrame(rows)
 
 
@@ -75,11 +84,16 @@ def fleet_totals(tp: pd.DataFrame, fig_dir: Path) -> dict:
     This is the quantity a managed-charging operator plans around.
     """
     nightly = tp.groupby("date").agg(actual=("y", "sum"), predicted=("p_blend", "sum"), cars=("y", "size"))
-    nightly = nightly[nightly.cars >= 20]                 # nights with enough test cars observed
+    nightly = nightly[nightly.cars >= 20]  # nights with enough test cars observed
     err = nightly.predicted - nightly.actual
-    out = {"nights": int(len(nightly)), "mean_cars": float(nightly.cars.mean()),
-           "mean_actual": float(nightly.actual.mean()), "mae": float(err.abs().mean()),
-           "wape": float(err.abs().sum() / nightly.actual.sum()), "bias": float(err.mean())}
+    out = {
+        "nights": int(len(nightly)),
+        "mean_cars": float(nightly.cars.mean()),
+        "mean_actual": float(nightly.actual.mean()),
+        "mae": float(err.abs().mean()),
+        "wape": float(err.abs().sum() / nightly.actual.sum()),
+        "bias": float(err.mean()),
+    }
     nightly.index = pd.to_datetime(nightly.index)
     fig, ax = plt.subplots(figsize=(9, 3.4))
     ax.plot(nightly.index, nightly.actual, lw=0.9, label="Actual plug-ins")

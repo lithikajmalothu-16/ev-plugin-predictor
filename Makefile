@@ -2,7 +2,7 @@
 RAW ?= data/evwatts.public
 PY  := PYTHONPATH=src python
 
-.PHONY: install panel train explain analysis readme all test lint smoke
+.PHONY: install panel train explain analysis temporal readme all test lint smoke
 
 install:            ## install runtime + dev dependencies
 	pip install -r requirements-dev.txt
@@ -19,10 +19,16 @@ smoke: panel        ## 2-minute end-to-end check
 explain:            ## SHAP + figures
 	$(PY) -m evplug.explain outputs figures
 
+analysis:           ## calibration, segments, fleet-level forecast
+	$(PY) -m evplug.analysis outputs figures
+
+temporal:           ## train pre-2023, test 2023 on unseen vehicles
+	$(PY) -m evplug.temporal outputs
+
 readme:             ## regenerate README numbers from outputs
 	$(PY) -m evplug.make_readme outputs README.md
 
-all: train explain readme
+all: train explain analysis temporal readme
 
 test:
 	pytest

@@ -14,6 +14,7 @@ import pandas as pd
 
 from evplug.config import (CUTOFF_H, DROP_SESSION_FLAGS, DROP_TRIP_FLAGS, MIN_HISTORY_DAYS,
                            OBSERVED_WINDOW_DAYS, WINDOW_END_H)
+from evplug.validate import validate_inputs
 
 RAW_FILES = {
     "vehicles": "evwatts.public.vehicles.csv",
@@ -185,7 +186,9 @@ def main(argv=None):
     args = ap.parse_args(argv)
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
-    panel, full = build(*load_raw(args.raw_dir))
+    veh, ses, trp = load_raw(args.raw_dir)
+    validate_inputs(veh, ses, trp)
+    panel, full = build(veh, ses, trp)
     panel.to_parquet(args.out_dir / "panel.parquet", index=False)
     full.to_parquet(args.out_dir / "calendar.parquet", index=False)
     print(f"panel rows: {len(panel)}  vehicles: {panel.vehicle_id.nunique()}  plug-in rate: {panel.y.mean():.3f}")

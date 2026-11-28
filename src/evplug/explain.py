@@ -15,14 +15,16 @@ import shap
 import xgboost as xgb
 from sklearn.metrics import precision_recall_curve
 
+from evplug.config import DAYS_SINCE_CHARGE_CLIP, KM_CLIP
+
 OUT, FIG = Path(sys.argv[1]), Path(sys.argv[2])
 FIG.mkdir(parents=True, exist_ok=True)
 cfg = json.load(open(OUT / "run_config.json"))
 FEATS = cfg["features"]
 
 panel = pd.read_parquet(OUT / "panel.parquet").merge(pd.read_parquet(OUT / "split.parquet"), on=["vehicle_id", "date"])
-panel["km_today"] = panel.km_today.clip(upper=800)
-panel["days_since_charge"] = panel.days_since_charge.clip(upper=60)
+panel["km_today"] = panel.km_today.clip(upper=KM_CLIP)
+panel["days_since_charge"] = panel.days_since_charge.clip(upper=DAYS_SINCE_CHARGE_CLIP)
 test = panel[panel.split == "test"]
 
 LABELS = {

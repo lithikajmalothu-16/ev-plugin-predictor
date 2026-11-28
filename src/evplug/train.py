@@ -23,7 +23,9 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 OUT = Path(sys.argv[1])
-SEED = 7
+from evplug.config import (DAYS_SINCE_CHARGE_CLIP, FEATURES as FEATS, HISTORY, KM_CLIP, SEED,
+                           SEQ_FEATURES as SEQ_F, SEQ_LEN as DEFAULT_SEQ_LEN, STATIC, TEST_SIZE, TODAY)
+
 np.random.seed(SEED)
 torch.manual_seed(SEED)
 torch.set_num_threads(2)
@@ -31,18 +33,13 @@ torch.set_num_threads(2)
 panel = pd.read_parquet(OUT / "panel.parquet")
 cal = pd.read_parquet(OUT / "calendar.parquet")
 
-TODAY = ["km_today", "trips_today", "drove_today", "hours_since_last_trip", "last_trip_end_hour",
-         "temp_today", "day_sessions", "day_kwh", "last_soc", "rural", "dow", "weekend", "month"]
-HISTORY = ["y_prev", "night_rate_7", "night_rate_28", "km_7", "kwh_7", "active_7", "days_since_charge"]
-STATIC = ["bev", "personal", "vtype"]
-FEATS = TODAY + HISTORY + STATIC
 
-panel["km_today"] = panel.km_today.clip(upper=800)
-panel["days_since_charge"] = panel.days_since_charge.clip(upper=60)
+panel["km_today"] = panel.km_today.clip(upper=KM_CLIP)
+panel["days_since_charge"] = panel.days_since_charge.clip(upper=DAYS_SINCE_CHARGE_CLIP)
 
 # ---- split by vehicle: test vehicles are never seen in training -------------
 veh = panel.vehicle_id.values
-gss = GroupShuffleSplit(n_splits=1, test_size=0.30, random_state=SEED)
+gss = GroupShuffleSplit(n_splits=1, test_size=TEST_SIZE, random_state=SEED)
 tr_idx, rest = next(gss.split(panel, groups=veh))
 gss2 = GroupShuffleSplit(n_splits=1, test_size=0.50, random_state=SEED)
 va_r, te_r = next(gss2.split(panel.iloc[rest], groups=veh[rest]))
@@ -110,15 +107,14 @@ xg.save_model(OUT / "xgb.json")
 # ---- 4. GRU over the last 14 days --------------------------------------------
 # Daily sequence built from the full calendar (incl. days the logger was quiet),
 # using only days before d. "Today" (pre-18:00) and static features join at the head.
-SEQ_LEN = int(sys.argv[2]) if len(sys.argv) > 2 else 28
+SEQ_LEN = int(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_SEQ_LEN
 cal = cal.sort_values(["vehicle_id", "date"]).reset_index(drop=True)
-cal["km_log"] = np.log1p(cal.km_full.clip(upper=800))
+cal["km_log"] = np.log1p(cal.km_full.clip(upper=KM_CLIP))
 cal["kwh_log"] = np.log1p(cal.kwh_all.clip(upper=300))
 cal["trips_log"] = np.log1p(cal.trips_today)
 cal["day_chg"] = (cal.day_sessions > 0).astype(float)
 cal["dow_sin"] = np.sin(2 * np.pi * pd.to_datetime(cal.date).dt.dayofweek / 7)
 cal["dow_cos"] = np.cos(2 * np.pi * pd.to_datetime(cal.date).dt.dayofweek / 7)
-SEQ_F = ["y", "day_chg", "kwh_log", "km_log", "trips_log", "observed", "dow_sin", "dow_cos"]
 seq_mat = cal[SEQ_F].astype(float).values.astype(np.float32)
 pos = pd.Series(np.arange(len(cal)), index=pd.MultiIndex.from_frame(cal[["vehicle_id", "date"]]))
 row = pos.loc[list(zip(panel.vehicle_id, panel.date))].values

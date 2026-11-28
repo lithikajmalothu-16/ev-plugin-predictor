@@ -16,10 +16,8 @@ RAW = Path(sys.argv[1])
 OUT = Path(sys.argv[2])
 OUT.mkdir(parents=True, exist_ok=True)
 
-CUTOFF_H = 18          # prediction time on day d
-WINDOW_END_H = 6       # window ends 06:00 on day d+1
-DROP_SESSION_FLAGS = 16 | 64   # duplicate rows, sessions under 2.5 min
-DROP_TRIP_FLAGS = 16           # duplicate rows
+from evplug.config import (CUTOFF_H, DROP_SESSION_FLAGS, DROP_TRIP_FLAGS, MIN_HISTORY_DAYS,
+                           OBSERVED_WINDOW_DAYS, WINDOW_END_H)
 
 veh = pd.read_csv(RAW / "evwatts.public.vehicles.csv").rename(columns={"id": "vehicle_id"})
 ses = pd.read_csv(RAW / "evwatts.public.vehiclesessions.csv")
@@ -137,8 +135,8 @@ df["rural"] = (df.rucc_last.fillna(1) > 3).astype(int)   # RUCC 1-3 metro, 4-9 n
 # (selecting on the label would leak it into the data).
 drove = (df.km_full > 0).astype(int)
 df["observed"] = drove.groupby(df.vehicle_id).transform(
-    lambda x: x.rolling(5, center=True, min_periods=1).max()) > 0
-df["has_history"] = g.cumcount() >= 14
+    lambda x: x.rolling(OBSERVED_WINDOW_DAYS, center=True, min_periods=1).max()) > 0
+df["has_history"] = g.cumcount() >= MIN_HISTORY_DAYS
 
 keep = df.observed & ~df.ambiguous & df.has_history
 panel = df[keep].copy()

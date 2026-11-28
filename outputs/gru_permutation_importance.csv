@@ -1,0 +1,25 @@
+,pr_auc_drop
+history: y,0.451895122001629
+history: kwh_log,0.060123337642536225
+history: km_log,0.04646822726071661
+today/static: day_kwh,0.03266183594542349
+today/static: km_today,0.026246414971812865
+today/static: vtype,0.017438957790804843
+history: dow_cos,0.015986619500809745
+today/static: last_trip_end_hour,0.012454646018109083
+today/static: bev,0.01221550472375769
+history: trips_log,0.011172750888051216
+today/static: hours_since_last_trip,0.008273129815059233
+history: dow_sin,0.008145642976472911
+today/static: last_soc,0.007437687697382993
+today/static: trips_today,0.005474696132994487
+today/static: weekend,0.005442758095544546
+today/static: day_sessions,0.0037775163519691755
+today/static: personal,0.003262857779458228
+today/static: drove_today,0.0020680004298569608
+history: day_chg,0.0012052766193665725
+today/static: temp_today,0.000999156055186634
+today/static: month,0.00011091064323831556
+history: observed,6.507074067603942e-05
+today/static: rural,-6.544766145288872e-05
+today/static: dow,-7.321005941651748e-05

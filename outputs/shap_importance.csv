@@ -1,0 +1,24 @@
+,mean_abs_shap
+"Plug-in rate, last 28 nights",1.4501232
+km driven today (before 6pm),0.48785272
+"Plug-in rate, last 7 nights",0.4353041
+Hours since last trip ended,0.2573179
+Last known battery %,0.20186356
+"kWh charged, last 7 days",0.18889607
+Vehicle type,0.15039636
+Day of week,0.12617435
+Personal (vs fleet),0.12037464
+Trips today,0.11181679
+Days since last charge,0.09888421
+Daytime kWh charged today,0.09083334
+"km driven, last 7 days",0.07441942
+"Days driven, last 7",0.07337521
+Plugged in last night,0.06621606
+Month,0.06256693
+Hour last trip ended,0.0544529
+Temperature today (°C),0.04394591
+Daytime charging sessions today,0.041128147
+Battery EV (vs plug-in hybrid),0.031474136
+Weekend,0.021867264
+Rural location,0.00603225
+Drove today,0.0

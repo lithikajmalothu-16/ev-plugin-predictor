@@ -1,0 +1,29 @@
+{'train': (240382, 463), 'val': (51931, 99), 'test': (48074, 100)}
+{'model': 'Habit rule (28-day rate)', 'auc': 0.9221, 'pr_auc': 0.5991, 'f1': 0.6119, 'accuracy': 0.9031, 'brier': 0.0573, 'threshold': 0.28, 'auc_personal': 0.8431, 'auc_fleet': 0.9332}
+{'model': 'Logistic regression', 'auc': 0.9319, 'pr_auc': 0.6751, 'f1': 0.6634, 'accuracy': 0.9258, 'brier': 0.0517, 'threshold': 0.28, 'auc_personal': 0.8527, 'auc_fleet': 0.9429}
+{'model': 'Random forest', 'auc': 0.9517, 'pr_auc': 0.7545, 'f1': 0.6946, 'accuracy': 0.93, 'brier': 0.0452, 'threshold': 0.27, 'auc_personal': 0.8686, 'auc_fleet': 0.9625}
+{'model': 'XGBoost', 'auc': 0.953, 'pr_auc': 0.7596, 'f1': 0.7052, 'accuracy': 0.9371, 'brier': 0.0445, 'threshold': 0.32, 'auc_personal': 0.872, 'auc_fleet': 0.9635}
+epoch 0: val PR-AUC 0.7746
+epoch 1: val PR-AUC 0.7855
+epoch 2: val PR-AUC 0.7937
+epoch 3: val PR-AUC 0.7937
+epoch 4: val PR-AUC 0.7976
+epoch 5: val PR-AUC 0.7986
+epoch 6: val PR-AUC 0.8034
+epoch 7: val PR-AUC 0.8056
+epoch 8: val PR-AUC 0.8060
+epoch 9: val PR-AUC 0.8050
+epoch 10: val PR-AUC 0.8057
+epoch 11: val PR-AUC 0.8060
+epoch 12: val PR-AUC 0.8048
+{'model': 'GRU (28-day sequence)', 'auc': 0.9524, 'pr_auc': 0.7614, 'f1': 0.7068, 'accuracy': 0.9368, 'brier': 0.0441, 'threshold': 0.33, 'auc_personal': 0.8706, 'auc_fleet': 0.9628}
+{'model': 'XGBoost + GRU blend', 'auc': 0.9545, 'pr_auc': 0.7684, 'f1': 0.7091, 'accuracy': 0.9372, 'brier': 0.0436, 'threshold': 0.32, 'auc_personal': 0.8751, 'auc_fleet': 0.9647}
+gru - xgb PR-AUC: mean +0.0015, 95% CI [-0.0059, +0.0089]
+blend - xgb PR-AUC: mean +0.0088, 95% CI [+0.0049, +0.0138]
+                   model    auc  pr_auc     f1  accuracy  brier  threshold  auc_personal  auc_fleet
+Habit rule (28-day rate) 0.9221  0.5991 0.6119    0.9031 0.0573       0.28        0.8431     0.9332
+     Logistic regression 0.9319  0.6751 0.6634    0.9258 0.0517       0.28        0.8527     0.9429
+           Random forest 0.9517  0.7545 0.6946    0.9300 0.0452       0.27        0.8686     0.9625
+                 XGBoost 0.9530  0.7596 0.7052    0.9371 0.0445       0.32        0.8720     0.9635
+   GRU (28-day sequence) 0.9524  0.7614 0.7068    0.9368 0.0441       0.33        0.8706     0.9628
+     XGBoost + GRU blend 0.9545  0.7684 0.7091    0.9372 0.0436       0.32        0.8751     0.9647

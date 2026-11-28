@@ -1,0 +1,44 @@
+{
+  "features": [
+    "km_today",
+    "trips_today",
+    "drove_today",
+    "hours_since_last_trip",
+    "last_trip_end_hour",
+    "temp_today",
+    "day_sessions",
+    "day_kwh",
+    "last_soc",
+    "rural",
+    "dow",
+    "weekend",
+    "month",
+    "y_prev",
+    "night_rate_7",
+    "night_rate_28",
+    "km_7",
+    "kwh_7",
+    "active_7",
+    "days_since_charge",
+    "bev",
+    "personal",
+    "vtype"
+  ],
+  "seq_features": [
+    "y",
+    "day_chg",
+    "kwh_log",
+    "km_log",
+    "trips_log",
+    "observed",
+    "dow_sin",
+    "dow_cos"
+  ],
+  "seq_len": 28,
+  "seed": 7,
+  "n": {
+    "train": 240382,
+    "val": 51931,
+    "test": 48074
+  }
+}

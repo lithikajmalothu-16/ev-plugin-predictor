@@ -1,4 +1,5 @@
 """Model definitions and the vehicle-level data split."""
+
 import numpy as np
 import torch
 import torch.nn as nn
@@ -15,10 +16,12 @@ def split_by_vehicle(vehicle_ids, test_size: float = TEST_SIZE, seed: int = SEED
     """
     vehicle_ids = np.asarray(vehicle_ids)
     idx = np.arange(len(vehicle_ids))
-    tr, rest = next(GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=seed)
-                    .split(idx, groups=vehicle_ids))
-    va_r, te_r = next(GroupShuffleSplit(n_splits=1, test_size=0.50, random_state=seed)
-                      .split(rest, groups=vehicle_ids[rest]))
+    tr, rest = next(
+        GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=seed).split(idx, groups=vehicle_ids)
+    )
+    va_r, te_r = next(
+        GroupShuffleSplit(n_splits=1, test_size=0.50, random_state=seed).split(rest, groups=vehicle_ids[rest])
+    )
     split = np.empty(len(vehicle_ids), dtype=object)
     split[tr], split[rest[va_r]], split[rest[te_r]] = "train", "val", "test"
     return split

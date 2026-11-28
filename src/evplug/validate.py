@@ -1,11 +1,11 @@
 """Fail fast, with a readable message, if the EV WATTS files don't look as expected."""
+
 import pandas as pd
 
 REQUIRED = {
     "vehicles": ["vehicle_id", "vehicle_type", "electrification_level", "ownership"],
     "sessions": ["id", "vehicle_id", "start_datetime", "energy_kwh", "soc_stop", "flag_id"],
-    "trips": ["id", "vehicle_id", "km", "start_datetime", "stop_datetime", "start_celsius",
-              "stop_rucc_id", "flag_id"],
+    "trips": ["id", "vehicle_id", "km", "start_datetime", "stop_datetime", "start_celsius", "stop_rucc_id", "flag_id"],
 }
 
 
@@ -18,8 +18,10 @@ def validate_inputs(veh: pd.DataFrame, ses: pd.DataFrame, trp: pd.DataFrame) -> 
     for name, df in {"vehicles": veh, "sessions": ses, "trips": trp}.items():
         missing = [c for c in REQUIRED[name] if c not in df.columns]
         if missing:
-            raise SchemaError(f"{name} table is missing columns {missing}. "
-                              f"Is this the EV WATTS public download? Found: {list(df.columns)}")
+            raise SchemaError(
+                f"{name} table is missing columns {missing}. "
+                f"Is this the EV WATTS public download? Found: {list(df.columns)}"
+            )
         if df.empty:
             raise SchemaError(f"{name} table is empty")
 

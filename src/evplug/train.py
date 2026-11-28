@@ -1,10 +1,11 @@
 """Train and compare plug-in predictors on held-out vehicles.
 
 Models: logistic regression (interpretable baseline), random forest, XGBoost,
-and a GRU that reads each vehicle's last 14 days as a sequence.
+and a GRU that reads each vehicle's recent daily history (28 days by default).
 
-Usage: python -m evplug.train <outputs_dir>
+Usage: python -m evplug.train <outputs_dir> [seq_len] [--fast]
 """
+
 import argparse
 import json
 from pathlib import Path
@@ -21,6 +22,12 @@ from sklearn.metrics import average_precision_score, brier_score_loss, f1_score,
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from evplug.config import DAYS_SINCE_CHARGE_CLIP, KM_CLIP, SEED, STATIC, TODAY
+from evplug.config import FEATURES as FEATS
+from evplug.config import SEQ_FEATURES as SEQ_F
+from evplug.config import SEQ_LEN as DEFAULT_SEQ_LEN
+from evplug.models import PlugGRU, split_by_vehicle
+
 ap = argparse.ArgumentParser(description="Train and compare plug-in predictors on held-out vehicles.")
 ap.add_argument("out_dir", type=Path, help="folder with panel.parquet / calendar.parquet; results go here too")
 ap.add_argument("seq_len", type=int, nargs="?", default=None, help="days of history for the GRU")
@@ -31,9 +38,6 @@ args = ap.parse_args()
 if args.fast:
     args.max_epochs, args.bootstrap = 2, 50
 OUT = args.out_dir
-from evplug.models import PlugGRU, split_by_vehicle
-from evplug.config import (DAYS_SINCE_CHARGE_CLIP, FEATURES as FEATS, HISTORY, KM_CLIP, SEED,
-                           SEQ_FEATURES as SEQ_F, SEQ_LEN as DEFAULT_SEQ_LEN, STATIC, TEST_SIZE, TODAY)
 
 np.random.seed(SEED)
 torch.manual_seed(SEED)
@@ -63,13 +67,15 @@ def evaluate(name, p_val, p_test):
     # threshold chosen on validation vehicles only
     ths = np.linspace(0.05, 0.9, 86)
     th = ths[np.argmax([f1_score(y[va], p_val >= t) for t in ths])]
-    r = {"model": name,
-         "auc": roc_auc_score(y[te], p_test),
-         "pr_auc": average_precision_score(y[te], p_test),
-         "f1": f1_score(y[te], p_test >= th),
-         "accuracy": float(((p_test >= th) == y[te]).mean()),
-         "brier": brier_score_loss(y[te], p_test),
-         "threshold": float(th)}
+    r = {
+        "model": name,
+        "auc": roc_auc_score(y[te], p_test),
+        "pr_auc": average_precision_score(y[te], p_test),
+        "f1": f1_score(y[te], p_test >= th),
+        "accuracy": float(((p_test >= th) == y[te]).mean()),
+        "brier": brier_score_loss(y[te], p_test),
+        "threshold": float(th),
+    }
     for grp, m in [("personal", panel.personal.values[te] == 1), ("fleet", panel.personal.values[te] == 0)]:
         r[f"auc_{grp}"] = roc_auc_score(y[te][m], p_test[m])
     print({k: (round(v, 4) if isinstance(v, float) else v) for k, v in r.items()})
@@ -80,11 +86,13 @@ results, preds = [], {}
 
 # ---- 0. habit-only rule: "plugs in tonight at its 28-day rate" ----------------
 p = panel.night_rate_28.fillna(0).values
-results.append(evaluate("Habit rule (28-day rate)", p[va], p[te])); preds["habit"] = p[te]
+results.append(evaluate("Habit rule (28-day rate)", p[va], p[te]))
+preds["habit"] = p[te]
 
 # ---- 1. logistic regression ---------------------------------------------------
-lr = make_pipeline(SimpleImputer(strategy="median", add_indicator=True), StandardScaler(),
-                   LogisticRegression(max_iter=2000, C=1.0))
+lr = make_pipeline(
+    SimpleImputer(strategy="median", add_indicator=True), StandardScaler(), LogisticRegression(max_iter=2000, C=1.0)
+)
 lr.fit(X[tr], y[tr])
 results.append(evaluate("Logistic regression", lr.predict_proba(X[va])[:, 1], lr.predict_proba(X[te])[:, 1]))
 preds["logit"] = lr.predict_proba(X[te])[:, 1]
@@ -93,16 +101,27 @@ coef = pd.Series(lr[-1].coef_[0], index=names).sort_values(key=abs, ascending=Fa
 coef.to_csv(OUT / "logit_coefficients.csv", header=["std_coef"])
 
 # ---- 2. random forest ---------------------------------------------------------
-rf = make_pipeline(SimpleImputer(strategy="median", add_indicator=True),
-                   RandomForestClassifier(n_estimators=50 if args.fast else 300, min_samples_leaf=20, n_jobs=2, random_state=SEED))
+rf = make_pipeline(
+    SimpleImputer(strategy="median", add_indicator=True),
+    RandomForestClassifier(n_estimators=50 if args.fast else 300, min_samples_leaf=20, n_jobs=2, random_state=SEED),
+)
 rf.fit(X[tr], y[tr])
 results.append(evaluate("Random forest", rf.predict_proba(X[va])[:, 1], rf.predict_proba(X[te])[:, 1]))
 preds["rf"] = rf.predict_proba(X[te])[:, 1]
 
 # ---- 3. XGBoost ---------------------------------------------------------------
-xg = xgb.XGBClassifier(n_estimators=200 if args.fast else 2000, learning_rate=0.03, max_depth=6, subsample=0.8,
-                       colsample_bytree=0.8, min_child_weight=5, eval_metric="aucpr",
-                       early_stopping_rounds=100, n_jobs=2, random_state=SEED)
+xg = xgb.XGBClassifier(
+    n_estimators=200 if args.fast else 2000,
+    learning_rate=0.03,
+    max_depth=6,
+    subsample=0.8,
+    colsample_bytree=0.8,
+    min_child_weight=5,
+    eval_metric="aucpr",
+    early_stopping_rounds=100,
+    n_jobs=2,
+    random_state=SEED,
+)
 xg.fit(X[tr], y[tr], eval_set=[(X[va], y[va])], verbose=False)
 results.append(evaluate("XGBoost", xg.predict_proba(X[va])[:, 1], xg.predict_proba(X[te])[:, 1]))
 preds["xgb"] = xg.predict_proba(X[te])[:, 1]
@@ -121,13 +140,13 @@ cal["dow_sin"] = np.sin(2 * np.pi * pd.to_datetime(cal.date).dt.dayofweek / 7)
 cal["dow_cos"] = np.cos(2 * np.pi * pd.to_datetime(cal.date).dt.dayofweek / 7)
 seq_mat = cal[SEQ_F].astype(float).values.astype(np.float32)
 pos = pd.Series(np.arange(len(cal)), index=pd.MultiIndex.from_frame(cal[["vehicle_id", "date"]]))
-row = pos.loc[list(zip(panel.vehicle_id, panel.date))].values
+row = pos.loc[list(zip(panel.vehicle_id, panel.date, strict=True))].values
 first = cal.groupby("vehicle_id").cumcount().values
 # pad with zeros where a vehicle has fewer than SEQ_LEN prior days
 seq_mat = np.vstack([seq_mat, np.zeros((1, seq_mat.shape[1]), np.float32)])
-win = row[:, None] - np.arange(SEQ_LEN, 0, -1)[None, :]   # days d-SEQ_LEN .. d-1
+win = row[:, None] - np.arange(SEQ_LEN, 0, -1)[None, :]  # days d-SEQ_LEN .. d-1
 win = np.where(win >= (row - first[row])[:, None], win, len(seq_mat) - 1)
-SEQ = seq_mat[win]                              # (N, SEQ_LEN, F)
+SEQ = seq_mat[win]  # (N, SEQ_LEN, F)
 
 HEAD = TODAY + STATIC
 imp = SimpleImputer(strategy="median", add_indicator=True).fit(panel.loc[tr, HEAD].astype(float))
@@ -136,10 +155,11 @@ H = sc.transform(imp.transform(panel[HEAD].astype(float))).astype(np.float32)
 
 
 def gru_predict(model, idx):
-    model.eval(); out = []
+    model.eval()
+    out = []
     with torch.no_grad():
         for i in range(0, len(idx), 8192):
-            b = idx[i:i + 8192]
+            b = idx[i : i + 8192]
             out.append(torch.sigmoid(model(torch.from_numpy(SEQ[b]), torch.from_numpy(H[b]))).numpy())
     return np.concatenate(out)
 
@@ -151,12 +171,14 @@ tri, vai, tei = np.where(tr)[0], np.where(va)[0], np.where(te)[0]
 yt = torch.from_numpy(y.astype(np.float32))
 best, best_state, bad = -1, None, 0
 for ep in range(args.max_epochs):
-    model.train(); np.random.shuffle(tri)
+    model.train()
+    np.random.shuffle(tri)
     for i in range(0, len(tri), 1024):
-        b = tri[i:i + 1024]
+        b = tri[i : i + 1024]
         opt.zero_grad()
         loss = lossf(model(torch.from_numpy(SEQ[b]), torch.from_numpy(H[b])), yt[b])
-        loss.backward(); opt.step()
+        loss.backward()
+        opt.step()
     ap = average_precision_score(y[va], gru_predict(model, vai))
     print(f"epoch {ep}: val PR-AUC {ap:.4f}")
     if ap > best:
@@ -189,10 +211,14 @@ for _ in range(args.bootstrap):
         boot[k].append(average_precision_score(y[te][ix], p[ix]))
 for k in ["gru", "blend"]:
     d = np.array(boot[k]) - np.array(boot["xgb"])
-    print(f"{k} - xgb PR-AUC: mean {d.mean():+.4f}, 95% CI [{np.percentile(d, 2.5):+.4f}, {np.percentile(d, 97.5):+.4f}]")
+    print(
+        f"{k} - xgb PR-AUC: mean {d.mean():+.4f}, 95% CI [{np.percentile(d, 2.5):+.4f}, {np.percentile(d, 97.5):+.4f}]"
+    )
 ci = {k: [float(np.percentile(v, 2.5)), float(np.percentile(v, 97.5))] for k, v in boot.items()}
-diffs = {f"{k}_minus_xgb": [float(np.percentile(np.array(boot[k]) - np.array(boot["xgb"]), q)) for q in (2.5, 97.5)]
-         for k in ["gru", "blend", "logit", "rf"]}
+diffs = {
+    f"{k}_minus_xgb": [float(np.percentile(np.array(boot[k]) - np.array(boot["xgb"]), q)) for q in (2.5, 97.5)]
+    for k in ["gru", "blend", "logit", "rf"]
+}
 json.dump({"pr_auc_ci": ci, "diff_ci": diffs}, open(OUT / "bootstrap.json", "w"), indent=2)
 
 # GRU attribution: how much does PR-AUC drop when each input group is shuffled?
@@ -200,8 +226,15 @@ rng = np.random.default_rng(SEED)
 base_ap = average_precision_score(y[te], preds["gru"])
 gru_imp = {}
 groups = {f"history: {f}": ("seq", [SEQ_F.index(f)]) for f in SEQ_F}
-groups.update({f"today/static: {f}": ("head", [i for i, n in enumerate(list(imp.get_feature_names_out(HEAD)))
-                                              if n == f or n == f"missingindicator_{f}"]) for f in HEAD})
+groups.update(
+    {
+        f"today/static: {f}": (
+            "head",
+            [i for i, n in enumerate(list(imp.get_feature_names_out(HEAD))) if n == f or n == f"missingindicator_{f}"],
+        )
+        for f in HEAD
+    }
+)
 for name, (kind, cols) in groups.items():
     drops = []
     for _ in range(3):
@@ -225,7 +258,15 @@ for k, v in preds.items():
     test[f"p_{k}"] = v
 test.to_parquet(OUT / "test_predictions.parquet", index=False)
 panel[["vehicle_id", "date", "split"]].to_parquet(OUT / "split.parquet", index=False)
-json.dump({"features": FEATS, "seq_features": SEQ_F, "seq_len": SEQ_LEN, "seed": SEED,
-           "n": {k: int((split == k).sum()) for k in ["train", "val", "test"]}},
-          open(OUT / "run_config.json", "w"), indent=2)
+json.dump(
+    {
+        "features": FEATS,
+        "seq_features": SEQ_F,
+        "seq_len": SEQ_LEN,
+        "seed": SEED,
+        "n": {k: int((split == k).sum()) for k in ["train", "val", "test"]},
+    },
+    open(OUT / "run_config.json", "w"),
+    indent=2,
+)
 print(pd.DataFrame(results).round(4).to_string(index=False))

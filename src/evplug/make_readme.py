@@ -2,6 +2,7 @@
 
 Usage: python -m evplug.make_readme <outputs_dir> <readme_path>
 """
+
 import json
 import sys
 from pathlib import Path
@@ -17,7 +18,13 @@ shap_imp = pd.read_csv(OUT / "shap_importance.csv", index_col=0).mean_abs_shap
 gru_imp = pd.read_csv(OUT / "gru_permutation_importance.csv", index_col=0).pr_auc_drop
 
 gru_name = [n for n in m.index if n.startswith("GRU")][0]
-x, g, b, lr, h = m.loc["XGBoost"], m.loc[gru_name], m.loc["XGBoost + GRU blend"], m.loc["Logistic regression"], m.loc["Habit rule (28-day rate)"]
+x, g, b, lr, h = (
+    m.loc["XGBoost"],
+    m.loc[gru_name],
+    m.loc["XGBoost + GRU blend"],
+    m.loc["Logistic regression"],
+    m.loc["Habit rule (28-day rate)"],
+)
 d = boot["diff_ci"]
 ci = lambda k: f"[{d[k][0]:+.3f}, {d[k][1]:+.3f}]"
 rate = panel.y.mean()
@@ -32,8 +39,10 @@ def verdict(k):
 
 table = "| Model | PR-AUC | ROC-AUC | F1 | Accuracy | AUC (personal) | AUC (fleet) |\n|---|---|---|---|---|---|---|\n"
 for name, r in m.iterrows():
-    table += (f"| {name} | {r.pr_auc:.3f} | {r.auc:.3f} | {r.f1:.3f} | {r.accuracy:.3f} | "
-              f"{r.auc_personal:.3f} | {r.auc_fleet:.3f} |\n")
+    table += (
+        f"| {name} | {r.pr_auc:.3f} | {r.auc:.3f} | {r.f1:.3f} | {r.accuracy:.3f} | "
+        f"{r.auc_personal:.3f} | {r.auc_fleet:.3f} |\n"
+    )
 
 top_shap = "; ".join(f"{k.lower()}" for k in shap_imp.index[:4])
 SEQ_NAMES = {"y": "past plug-in nights", "kwh_log": "past kWh charged", "km_log": "past km driven"}
@@ -59,12 +68,12 @@ validation vehicles.
   PR-AUC {h.pr_auc:.3f}. Adding the day's driving, battery level and timing lifts XGBoost to
   {x.pr_auc:.3f}.
 - **Non-linear models clearly beat logistic regression** (PR-AUC {lr.pr_auc:.3f} vs
-  {x.pr_auc:.3f}; difference 95% CI {ci('logit_minus_xgb')}).
+  {x.pr_auc:.3f}; difference 95% CI {ci("logit_minus_xgb")}).
 - **The GRU matches XGBoost but does not beat it** ({g.pr_auc:.3f} vs {x.pr_auc:.3f};
-  difference 95% CI {ci('gru_minus_xgb')}: {verdict('gru_minus_xgb')}). It learns from raw
+  difference 95% CI {ci("gru_minus_xgb")}: {verdict("gru_minus_xgb")}). It learns from raw
   daily sequences what XGBoost needs hand-built habit features for.
-- **Blending the two is best** (PR-AUC {b.pr_auc:.3f}; gain over XGBoost {ci('blend_minus_xgb')}:
-  {verdict('blend_minus_xgb')}). The two models make partly different errors.
+- **Blending the two is best** (PR-AUC {b.pr_auc:.3f}; gain over XGBoost {ci("blend_minus_xgb")}:
+  {verdict("blend_minus_xgb")}). The two models make partly different errors.
 - **Personal vehicles are harder to predict than fleet vehicles** (XGBoost ROC-AUC
   {x.auc_personal:.3f} vs {x.auc_fleet:.3f}). Personal vehicles plug in on {per[1]:.1%} of nights,
   fleet vehicles on {per[0]:.1%}.
@@ -96,7 +105,7 @@ The GRU agrees: shuffling its record of {top_gru} costs the most accuracy.
 2019–2023: vehicle trips and vehicle charging sessions.
 
 - {len(panel):,} vehicle-nights from {panel.vehicle_id.nunique()} vehicles (fleet and personal; BEV and PHEV)
-- Split **by vehicle**: {n['train']:,} train / {n['val']:,} validation / {n['test']:,} test rows
+- Split **by vehicle**: {n["train"]:,} train / {n["val"]:,} validation / {n["test"]:,} test rows
 
 ## Method
 
@@ -110,7 +119,7 @@ The GRU agrees: shuffling its record of {top_gru} costs the most accuracy.
    - Duplicate sessions and sessions under 2.5 minutes are removed (EV WATTS flags 16 and 64).
 3. **Models** (`src/evplug/train.py`):
    - Habit rule, logistic regression, random forest, XGBoost (early stopping on validation).
-   - A 2-layer GRU over each vehicle's last {cfg['seq_len']} days, joined with same-day and vehicle features.
+   - A 2-layer GRU over each vehicle's last {cfg["seq_len"]} days, joined with same-day and vehicle features.
 4. **Explanation** (`src/evplug/explain.py`): SHAP for XGBoost; permutation importance for the GRU.
 
 ## Limitations

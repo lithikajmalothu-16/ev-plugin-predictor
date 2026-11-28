@@ -1,4 +1,5 @@
 """The model must only see what an operator would know at 18:00 on day d."""
+
 import pandas as pd
 
 from evplug.build_panel import build
@@ -15,8 +16,8 @@ def test_trip_ending_after_cutoff_is_ignored(tables):
     veh, ses, trp = tables
     late = trp.iloc[[0]].copy()
     late["id"] = 99_999
-    late["start_datetime"] = f"{DAY} 17:40:00"      # starts before 18:00...
-    late["stop_datetime"] = f"{DAY} 18:40:00"       # ...but ends after
+    late["start_datetime"] = f"{DAY} 17:40:00"  # starts before 18:00...
+    late["stop_datetime"] = f"{DAY} 18:40:00"  # ...but ends after
     late["km"] = 500.0
     base, _ = build(veh, ses, trp, verbose=False)
     with_late, _ = build(veh, ses, pd.concat([trp, late]), verbose=False)
@@ -49,14 +50,16 @@ def test_tonights_session_does_not_feed_last_soc(tables):
     tonight = (ses2.vehicle_id == 1) & (ses2.start_datetime == f"{DAY} 20:00:00")
     assert tonight.sum() == 1
     ses2.loc[tonight, "soc_stop"] = 11.0
-    assert _row(build(veh, ses2, trp, verbose=False)[0]).last_soc == _row(build(veh, ses, trp, verbose=False)[0]).last_soc
+    assert (
+        _row(build(veh, ses2, trp, verbose=False)[0]).last_soc == _row(build(veh, ses, trp, verbose=False)[0]).last_soc
+    )
 
 
 def test_observation_filter_ignores_the_label(tables):
     """Removing all night sessions must not change which days are in the panel."""
     veh, ses, trp = tables
     no_nights = ses[pd.to_datetime(ses.start_datetime).dt.hour.between(6, 17)]
-    keep_vehicle_1 = ses[ses.vehicle_id == 1].iloc[[0, -1]]      # keep the calendar span
+    keep_vehicle_1 = ses[ses.vehicle_id == 1].iloc[[0, -1]]  # keep the calendar span
     a, _ = build(veh, ses, trp, verbose=False)
     b, _ = build(veh, pd.concat([no_nights, keep_vehicle_1]), trp, verbose=False)
     days_a = set(a[a.vehicle_id == 1].date)

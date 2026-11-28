@@ -6,14 +6,21 @@ the next morning ("tonight")? Every feature uses only information available by
 
 Usage: python -m evplug.build_panel <raw_dir> <out_dir>
 """
+
 import argparse
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from evplug.config import (CUTOFF_H, DROP_SESSION_FLAGS, DROP_TRIP_FLAGS, MIN_HISTORY_DAYS,
-                           OBSERVED_WINDOW_DAYS, WINDOW_END_H)
+from evplug.config import (
+    CUTOFF_H,
+    DROP_SESSION_FLAGS,
+    DROP_TRIP_FLAGS,
+    MIN_HISTORY_DAYS,
+    OBSERVED_WINDOW_DAYS,
+    WINDOW_END_H,
+)
 from evplug.validate import validate_inputs
 
 RAW_FILES = {
@@ -39,8 +46,7 @@ def assign_night(start: pd.Series) -> pd.Series:
     """
     hour = start.dt.hour
     day = start.dt.normalize()
-    night = np.where(hour >= CUTOFF_H, day,
-                     np.where(hour < WINDOW_END_H, day - pd.Timedelta(days=1), pd.NaT))
+    night = np.where(hour >= CUTOFF_H, day, np.where(hour < WINDOW_END_H, day - pd.Timedelta(days=1), pd.NaT))
     return pd.to_datetime(night)
 
 
@@ -51,7 +57,7 @@ def clean_sessions(ses: pd.DataFrame, verbose: bool = True):
     n0 = len(ses)
     ses = ses[(ses.flag_id & DROP_SESSION_FLAGS) == 0].copy()
     has_time = ses.start_datetime.astype(str).str.len() > 10
-    date_only = ses[~has_time].copy()            # timing unknown -> those nights get masked
+    date_only = ses[~has_time].copy()  # timing unknown -> those nights get masked
     ses = ses[has_time].copy()
     ses["start"] = pd.to_datetime(ses.start_datetime)
     if verbose:
@@ -80,8 +86,10 @@ def build(veh: pd.DataFrame, ses: pd.DataFrame, trp: pd.DataFrame, verbose: bool
     # ---- calendar per vehicle: span of its charging records -----------------
     span = ses.groupby("vehicle_id").start.agg(["min", "max"])
     cal = pd.concat(
-        [pd.DataFrame({"vehicle_id": v, "date": pd.date_range(r["min"].normalize(), r["max"].normalize(), freq="D")})
-         for v, r in span.iterrows()],
+        [
+            pd.DataFrame({"vehicle_id": v, "date": pd.date_range(r["min"].normalize(), r["max"].normalize(), freq="D")})
+            for v, r in span.iterrows()
+        ],
         ignore_index=True,
     )
 
@@ -89,11 +97,21 @@ def build(veh: pd.DataFrame, ses: pd.DataFrame, trp: pd.DataFrame, verbose: bool
     ses["date"] = ses.start.dt.normalize()
     ses["is_day"] = ses.start.dt.hour.between(WINDOW_END_H, CUTOFF_H - 1)
 
-    night = (ses.dropna(subset=["night_date"]).groupby(["vehicle_id", "night_date"]).size()
-             .rename("n_night").reset_index().rename(columns={"night_date": "date"}))
+    night = (
+        ses.dropna(subset=["night_date"])
+        .groupby(["vehicle_id", "night_date"])
+        .size()
+        .rename("n_night")
+        .reset_index()
+        .rename(columns={"night_date": "date"})
+    )
     # daytime (06:00-18:00) charging on day d: known at 18:00
-    day_s = ses[ses.is_day].groupby(["vehicle_id", "date"]).agg(
-        day_sessions=("id", "size"), day_kwh=("energy_kwh", "sum")).reset_index()
+    day_s = (
+        ses[ses.is_day]
+        .groupby(["vehicle_id", "date"])
+        .agg(day_sessions=("id", "size"), day_kwh=("energy_kwh", "sum"))
+        .reset_index()
+    )
     # all-session daily energy (for history features)
     all_s = ses.groupby(["vehicle_id", "date"]).agg(kwh_all=("energy_kwh", "sum")).reset_index()
     # battery % at the end of each session, for the "last known SOC" feature
@@ -102,25 +120,36 @@ def build(veh: pd.DataFrame, ses: pd.DataFrame, trp: pd.DataFrame, verbose: bool
     # ---- trips: only those that had ENDED by 18:00 are known at prediction time
     trp["date"] = trp.start.dt.normalize()
     pre = trp[(trp.stop <= trp.date + pd.Timedelta(hours=CUTOFF_H)) & (trp.stop >= trp.start)]
-    day_t = pre.groupby(["vehicle_id", "date"]).agg(
-        km_today=("km", "sum"), trips_today=("id", "size"),
-        last_trip_end=("stop", "max"), temp_today=("start_celsius", "mean"),
-        rucc_last=("stop_rucc_id", "last")).reset_index()
+    day_t = (
+        pre.groupby(["vehicle_id", "date"])
+        .agg(
+            km_today=("km", "sum"),
+            trips_today=("id", "size"),
+            last_trip_end=("stop", "max"),
+            temp_today=("start_celsius", "mean"),
+            rucc_last=("stop_rucc_id", "last"),
+        )
+        .reset_index()
+    )
     full_t = trp.groupby(["vehicle_id", "date"]).agg(km_full=("km", "sum")).reset_index()
 
-    df = (cal.merge(night, on=["vehicle_id", "date"], how="left")
-             .merge(day_s, on=["vehicle_id", "date"], how="left")
-             .merge(all_s, on=["vehicle_id", "date"], how="left")
-             .merge(day_t, on=["vehicle_id", "date"], how="left")
-             .merge(full_t, on=["vehicle_id", "date"], how="left"))
+    df = (
+        cal.merge(night, on=["vehicle_id", "date"], how="left")
+        .merge(day_s, on=["vehicle_id", "date"], how="left")
+        .merge(all_s, on=["vehicle_id", "date"], how="left")
+        .merge(day_t, on=["vehicle_id", "date"], how="left")
+        .merge(full_t, on=["vehicle_id", "date"], how="left")
+    )
     for c in ["n_night", "day_sessions", "day_kwh", "kwh_all", "km_today", "trips_today", "km_full"]:
         df[c] = df[c].fillna(0)
     df["y"] = (df.n_night > 0).astype(int)
 
     # mask nights touched by a date-only session (we can't tell if it was night or day)
     d_only = pd.to_datetime(date_only.start_datetime)
-    mask = set(zip(date_only.vehicle_id, d_only)) | set(zip(date_only.vehicle_id, d_only - pd.Timedelta(days=1)))
-    df["ambiguous"] = [(v, d) in mask for v, d in zip(df.vehicle_id, df.date)]
+    mask = set(zip(date_only.vehicle_id, d_only, strict=True)) | set(
+        zip(date_only.vehicle_id, d_only - pd.Timedelta(days=1), strict=True)
+    )
+    df["ambiguous"] = [(v, d) in mask for v, d in zip(df.vehicle_id, df.date, strict=True)]
 
     df = df.sort_values(["vehicle_id", "date"]).reset_index(drop=True)
     g = df.groupby("vehicle_id")
@@ -129,8 +158,8 @@ def build(veh: pd.DataFrame, ses: pd.DataFrame, trp: pd.DataFrame, verbose: bool
     def roll(col, w, fn="sum"):
         return g[col].transform(lambda x: getattr(x.shift(1).rolling(w, min_periods=1), fn)())
 
-    df["y_prev"] = g.y.shift(1)                       # plugged in last night
-    df["night_rate_28"] = roll("y", 28, "mean")       # habit strength
+    df["y_prev"] = g.y.shift(1)  # plugged in last night
+    df["night_rate_28"] = roll("y", 28, "mean")  # habit strength
     df["night_rate_7"] = roll("y", 7, "mean")
     df["km_7"] = roll("km_full", 7)
     df["kwh_7"] = roll("kwh_all", 7)
@@ -144,10 +173,14 @@ def build(veh: pd.DataFrame, ses: pd.DataFrame, trp: pd.DataFrame, verbose: bool
     # last SOC known before 18:00 on day d
     cut = df[["vehicle_id", "date"]].copy()
     cut["t"] = cut.date + pd.Timedelta(hours=CUTOFF_H)
-    m = pd.merge_asof(cut.sort_values("t"), soc.rename(columns={"start": "t"}), on="t", by="vehicle_id",
-                      direction="backward")
-    df = df.merge(m[["vehicle_id", "date", "soc_stop"]].rename(columns={"soc_stop": "last_soc"}),
-                  on=["vehicle_id", "date"], how="left")
+    m = pd.merge_asof(
+        cut.sort_values("t"), soc.rename(columns={"start": "t"}), on="t", by="vehicle_id", direction="backward"
+    )
+    df = df.merge(
+        m[["vehicle_id", "date", "soc_stop"]].rename(columns={"soc_stop": "last_soc"}),
+        on=["vehicle_id", "date"],
+        how="left",
+    )
 
     df["hours_since_last_trip"] = (df.date + pd.Timedelta(hours=CUTOFF_H) - df.last_trip_end).dt.total_seconds() / 3600
     df["last_trip_end_hour"] = df.last_trip_end.dt.hour + df.last_trip_end.dt.minute / 60
@@ -160,15 +193,19 @@ def build(veh: pd.DataFrame, ses: pd.DataFrame, trp: pd.DataFrame, verbose: bool
     df["bev"] = df.electrification_level.str.startswith("BEV").astype(int)
     df["personal"] = (df.ownership == "Personal").astype(int)
     df["vtype"] = df.vehicle_type.map({"PASSENGER CAR": 0, "MULTIPURPOSE PASSENGER VEHICLE (MPV)": 1, "BUS": 2})
-    df["rural"] = (df.rucc_last.fillna(1) > 3).astype(int)   # RUCC 1-3 metro, 4-9 non-metro
+    df["rural"] = (df.rucc_last.fillna(1) > 3).astype(int)  # RUCC 1-3 metro, 4-9 non-metro
 
     # ---- observation filter --------------------------------------------------
     # A day counts if the logger recorded driving within +/-2 days. This uses
     # trips only, so it never depends on whether the car plugged in that night
     # (selecting on the label would leak it into the data).
     drove = (df.km_full > 0).astype(int)
-    df["observed"] = drove.groupby(df.vehicle_id).transform(
-        lambda x: x.rolling(OBSERVED_WINDOW_DAYS, center=True, min_periods=1).max()) > 0
+    df["observed"] = (
+        drove.groupby(df.vehicle_id).transform(
+            lambda x: x.rolling(OBSERVED_WINDOW_DAYS, center=True, min_periods=1).max()
+        )
+        > 0
+    )
     df["has_history"] = has_history.values
 
     keep = df.observed & ~df.ambiguous & df.has_history

@@ -18,11 +18,11 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, brier_score_loss, f1_score, roc_auc_score
-from sklearn.model_selection import GroupShuffleSplit
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 OUT = Path(sys.argv[1])
+from evplug.models import PlugGRU, split_by_vehicle
 from evplug.config import (DAYS_SINCE_CHARGE_CLIP, FEATURES as FEATS, HISTORY, KM_CLIP, SEED,
                            SEQ_FEATURES as SEQ_F, SEQ_LEN as DEFAULT_SEQ_LEN, STATIC, TEST_SIZE, TODAY)
 
@@ -39,14 +39,9 @@ panel["days_since_charge"] = panel.days_since_charge.clip(upper=DAYS_SINCE_CHARG
 
 # ---- split by vehicle: test vehicles are never seen in training -------------
 veh = panel.vehicle_id.values
-gss = GroupShuffleSplit(n_splits=1, test_size=TEST_SIZE, random_state=SEED)
-tr_idx, rest = next(gss.split(panel, groups=veh))
-gss2 = GroupShuffleSplit(n_splits=1, test_size=0.50, random_state=SEED)
-va_r, te_r = next(gss2.split(panel.iloc[rest], groups=veh[rest]))
-va_idx, te_idx = rest[va_r], rest[te_r]
-split = np.empty(len(panel), dtype=object)
-split[tr_idx], split[va_idx], split[te_idx] = "train", "val", "test"
+split = split_by_vehicle(veh)
 panel["split"] = split
+tr_idx, va_idx, te_idx = (np.where(split == k)[0] for k in ["train", "val", "test"])
 assert not set(veh[tr_idx]) & set(veh[te_idx])
 print({k: (int((split == k).sum()), panel[split == k].vehicle_id.nunique()) for k in ["train", "val", "test"]})
 
@@ -129,17 +124,6 @@ HEAD = TODAY + STATIC
 imp = SimpleImputer(strategy="median", add_indicator=True).fit(panel.loc[tr, HEAD].astype(float))
 sc = StandardScaler().fit(imp.transform(panel.loc[tr, HEAD].astype(float)))
 H = sc.transform(imp.transform(panel[HEAD].astype(float))).astype(np.float32)
-
-
-class PlugGRU(nn.Module):
-    def __init__(self, f_seq, f_head, hid=64):
-        super().__init__()
-        self.gru = nn.GRU(f_seq, hid, num_layers=2, batch_first=True, dropout=0.2)
-        self.head = nn.Sequential(nn.Linear(hid + f_head, 64), nn.ReLU(), nn.Dropout(0.2), nn.Linear(64, 1))
-
-    def forward(self, s, h):
-        _, z = self.gru(s)
-        return self.head(torch.cat([z[-1], h], 1)).squeeze(1)
 
 
 def gru_predict(model, idx):

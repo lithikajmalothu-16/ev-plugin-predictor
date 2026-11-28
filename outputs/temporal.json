@@ -1,0 +1,20 @@
+{
+  "cutoff": "2023-01-01",
+  "test_same_period": {
+    "vehicle_nights": 28450,
+    "vehicles": 94,
+    "plug_in_rate": 0.11430579964850615,
+    "pr_auc": 0.7686309661576568,
+    "roc_auc": 0.94833220402408,
+    "mean_pred": 0.10912463814020157
+  },
+  "test_later": {
+    "vehicle_nights": 19624,
+    "vehicles": 81,
+    "plug_in_rate": 0.08988993069710559,
+    "pr_auc": 0.7410932258746948,
+    "roc_auc": 0.9583082897212636,
+    "mean_pred": 0.08977626264095306
+  },
+  "train_vehicle_nights": 145884
+}

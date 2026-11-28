@@ -1,6 +1,6 @@
 """SHAP explanations for XGBoost plus summary figures.
 
-Usage: python -I src/explain.py <outputs_dir> <figures_dir>
+Usage: python -m evplug.explain <outputs_dir> <figures_dir>
 """
 import json
 import sys

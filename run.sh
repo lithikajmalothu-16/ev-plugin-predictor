@@ -3,7 +3,8 @@
 # Usage: ./run.sh /path/to/evwatts.public
 set -euo pipefail
 RAW="${1:?pass the folder containing evwatts.public.*.csv}"
-python -I src/build_panel.py "$RAW" outputs
-python -I src/train.py outputs 28 | tee outputs/train_log.txt
-python -I src/explain.py outputs figures
-python -I src/make_readme.py outputs README.md
+export PYTHONPATH="${PYTHONPATH:-}:src"
+python -m evplug.build_panel "$RAW" outputs
+python -m evplug.train outputs 28 | tee outputs/train_log.txt
+python -m evplug.explain outputs figures
+python -m evplug.make_readme outputs README.md

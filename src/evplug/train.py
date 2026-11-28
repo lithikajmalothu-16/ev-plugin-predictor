@@ -3,7 +3,7 @@
 Models: logistic regression (interpretable baseline), random forest, XGBoost,
 and a GRU that reads each vehicle's last 14 days as a sequence.
 
-Usage: python -I src/train.py <outputs_dir>
+Usage: python -m evplug.train <outputs_dir>
 """
 import json
 import sys

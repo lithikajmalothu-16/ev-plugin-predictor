@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evplug"
+version = "0.2.0"
+description = "Predicting overnight EV plug-in behavior from DOE EV WATTS telematics"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Lithika Jadav Malothu" }]
+dependencies = [
+  "pandas>=2.2", "pyarrow>=15", "numpy>=1.26", "scikit-learn>=1.4",
+  "xgboost>=2.0", "torch>=2.2", "shap>=0.45", "matplotlib>=3.8",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

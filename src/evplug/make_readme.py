@@ -1,6 +1,6 @@
 """Write README.md with every number pulled from the pipeline outputs.
 
-Usage: python -I src/make_readme.py <outputs_dir> <readme_path>
+Usage: python -m evplug.make_readme <outputs_dir> <readme_path>
 """
 import json
 import sys
@@ -100,7 +100,7 @@ The GRU agrees: shuffling its record of {top_gru} costs the most accuracy.
 
 ## Method
 
-1. **Panel** (`src/build_panel.py`): one row per vehicle per day.
+1. **Panel** (`src/evplug/build_panel.py`): one row per vehicle per day.
    - The label is any charging session starting 18:00–06:00.
    - Features use only trips that had *ended* by 18:00, plus history from earlier days: past
      plug-in rate, km driven, kWh charged, last known battery %, days since last charge.
@@ -108,10 +108,10 @@ The GRU agrees: shuffling its record of {top_gru} costs the most accuracy.
    - Days are kept based on driving activity within ±2 days, never on whether the car plugged in.
    - Nights touched by sessions with no recorded time are dropped.
    - Duplicate sessions and sessions under 2.5 minutes are removed (EV WATTS flags 16 and 64).
-3. **Models** (`src/train.py`):
+3. **Models** (`src/evplug/train.py`):
    - Habit rule, logistic regression, random forest, XGBoost (early stopping on validation).
    - A 2-layer GRU over each vehicle's last {cfg['seq_len']} days, joined with same-day and vehicle features.
-4. **Explanation** (`src/explain.py`): SHAP for XGBoost; permutation importance for the GRU.
+4. **Explanation** (`src/evplug/explain.py`): SHAP for XGBoost; permutation importance for the GRU.
 
 ## Limitations
 

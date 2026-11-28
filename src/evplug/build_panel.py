@@ -4,7 +4,7 @@ Question: at 18:00 on day d, will this vehicle plug in between 18:00 and 06:00
 the next morning ("tonight")? Every feature uses only information available by
 18:00 on day d, so the model could run in a real managed-charging program.
 
-Usage: python -I src/build_panel.py <raw_dir> <out_dir>
+Usage: python -m evplug.build_panel <raw_dir> <out_dir>
 """
 import sys
 from pathlib import Path

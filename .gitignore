@@ -1,0 +1,7 @@
+# raw EV WATTS data and large generated artifacts (rebuild with ./run.sh)
+evwatts.public/
+outputs/*.parquet
+outputs/gru.pt
+outputs/xgb.json
+__pycache__/
+.venv/

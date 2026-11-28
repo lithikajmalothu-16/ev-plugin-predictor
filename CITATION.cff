@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it as below."
+title: "Will this EV plug in tonight? Predicting overnight EV plug-in behavior from EV WATTS telematics"
+authors:
+  - family-names: "Malothu"
+    given-names: "Lithika Jadav"
+version: 0.2.0
+date-released: 2026-11-28
+license: MIT
+repository-code: "https://github.com/lithikajmalothu-16/ev-plugin-predictor"
+references:
+  - type: data
+    title: "EV Watts Public Database"
+    authors:
+      - name: "Energetics / U.S. Department of Energy"
+    doi: "10.15483/1970735"
+    url: "https://livewire.energy.gov/ds/evwatts/evwatts.public"

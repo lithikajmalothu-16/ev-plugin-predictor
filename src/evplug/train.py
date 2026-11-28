@@ -5,8 +5,8 @@ and a GRU that reads each vehicle's last 14 days as a sequence.
 
 Usage: python -m evplug.train <outputs_dir>
 """
+import argparse
 import json
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +21,16 @@ from sklearn.metrics import average_precision_score, brier_score_loss, f1_score,
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-OUT = Path(sys.argv[1])
+ap = argparse.ArgumentParser(description="Train and compare plug-in predictors on held-out vehicles.")
+ap.add_argument("out_dir", type=Path, help="folder with panel.parquet / calendar.parquet; results go here too")
+ap.add_argument("seq_len", type=int, nargs="?", default=None, help="days of history for the GRU")
+ap.add_argument("--max-epochs", type=int, default=30, help="upper limit on GRU epochs (early stopping still applies)")
+ap.add_argument("--bootstrap", type=int, default=500, help="vehicle bootstrap resamples for confidence intervals")
+ap.add_argument("--fast", action="store_true", help="quick smoke run: 2 GRU epochs, 50 bootstraps, 200 trees")
+args = ap.parse_args()
+if args.fast:
+    args.max_epochs, args.bootstrap = 2, 50
+OUT = args.out_dir
 from evplug.models import PlugGRU, split_by_vehicle
 from evplug.config import (DAYS_SINCE_CHARGE_CLIP, FEATURES as FEATS, HISTORY, KM_CLIP, SEED,
                            SEQ_FEATURES as SEQ_F, SEQ_LEN as DEFAULT_SEQ_LEN, STATIC, TEST_SIZE, TODAY)
@@ -85,13 +94,13 @@ coef.to_csv(OUT / "logit_coefficients.csv", header=["std_coef"])
 
 # ---- 2. random forest ---------------------------------------------------------
 rf = make_pipeline(SimpleImputer(strategy="median", add_indicator=True),
-                   RandomForestClassifier(n_estimators=300, min_samples_leaf=20, n_jobs=2, random_state=SEED))
+                   RandomForestClassifier(n_estimators=50 if args.fast else 300, min_samples_leaf=20, n_jobs=2, random_state=SEED))
 rf.fit(X[tr], y[tr])
 results.append(evaluate("Random forest", rf.predict_proba(X[va])[:, 1], rf.predict_proba(X[te])[:, 1]))
 preds["rf"] = rf.predict_proba(X[te])[:, 1]
 
 # ---- 3. XGBoost ---------------------------------------------------------------
-xg = xgb.XGBClassifier(n_estimators=2000, learning_rate=0.03, max_depth=6, subsample=0.8,
+xg = xgb.XGBClassifier(n_estimators=200 if args.fast else 2000, learning_rate=0.03, max_depth=6, subsample=0.8,
                        colsample_bytree=0.8, min_child_weight=5, eval_metric="aucpr",
                        early_stopping_rounds=100, n_jobs=2, random_state=SEED)
 xg.fit(X[tr], y[tr], eval_set=[(X[va], y[va])], verbose=False)
@@ -102,7 +111,7 @@ xg.save_model(OUT / "xgb.json")
 # ---- 4. GRU over the last 14 days --------------------------------------------
 # Daily sequence built from the full calendar (incl. days the logger was quiet),
 # using only days before d. "Today" (pre-18:00) and static features join at the head.
-SEQ_LEN = int(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_SEQ_LEN
+SEQ_LEN = args.seq_len or DEFAULT_SEQ_LEN
 cal = cal.sort_values(["vehicle_id", "date"]).reset_index(drop=True)
 cal["km_log"] = np.log1p(cal.km_full.clip(upper=KM_CLIP))
 cal["kwh_log"] = np.log1p(cal.kwh_all.clip(upper=300))
@@ -141,7 +150,7 @@ lossf = nn.BCEWithLogitsLoss()
 tri, vai, tei = np.where(tr)[0], np.where(va)[0], np.where(te)[0]
 yt = torch.from_numpy(y.astype(np.float32))
 best, best_state, bad = -1, None, 0
-for ep in range(30):
+for ep in range(args.max_epochs):
     model.train(); np.random.shuffle(tri)
     for i in range(0, len(tri), 1024):
         b = tri[i:i + 1024]
@@ -172,7 +181,7 @@ uv = np.unique(tv)
 by_v = {v: np.where(tv == v)[0] for v in uv}
 rng_b = np.random.default_rng(SEED)
 boot = {k: [] for k in preds}
-for _ in range(500):
+for _ in range(args.bootstrap):
     ix = np.concatenate([by_v[v] for v in rng_b.choice(uv, len(uv))])
     if y[te][ix].sum() == 0:
         continue

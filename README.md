@@ -168,3 +168,7 @@ outputs/           metrics and result tables (large files are git-ignored)
 - Locations are anonymized, so the model cannot tell home charging from charging elsewhere.
 - The data is mostly fleet vehicles (86% of vehicle-nights).
 - About 11% of sessions have a date but no time; those nights are excluded.
+
+## Author
+
+Lithika Jadav Malothu — [GitHub](https://github.com/lithikajmalothu-16)
